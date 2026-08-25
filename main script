@@ -1,0 +1,79 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+
+local LODspit = Workspace:WaitForChild("LOD Ado In")
+local LocalPlayer = Players.LocalPlayer
+local spit = ReplicatedStorage:WaitForChild("LOD Ado")
+local EAT = ReplicatedStorage:WaitForChild("Is eaten by Ado")
+
+local Character = script.Parent
+local HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
+
+local RenderDistance = 200
+local Ado = Workspace:WaitForChild("Will be eaten by Ado")
+
+local Parts = {}
+local SpitParts = {}
+
+function Scan()
+	for _, Object in next, Ado:GetChildren() do
+		table.insert(Parts, Object)
+		Object.Parent = EAT
+	end
+
+	for _, Object in next, spit:GetChildren() do
+		table.insert(SpitParts, Object)
+	end
+end
+
+function GetPart(Object)
+	if (Object:IsA("BasePart")) then
+		return Object
+	else
+		for _, Obj in next, Object:GetChildren() do
+			return GetPart(Obj)
+		end
+	end
+	return nil
+end
+
+function Update()
+	for _, v in next, Parts do
+		local Part = GetPart(v)
+
+		if (Part) then
+			local Distance = (Part.CFrame.p - HumanoidRootPart.CFrame.p).Magnitude
+			Distance = math.floor(Distance + 0.5)
+
+			if (Distance <= RenderDistance) then
+				v.Parent = Ado
+			else
+				v.Parent = EAT
+			end
+		end
+	end
+
+	for _, v in next, SpitParts do
+		local Part = GetPart(v)
+
+		if (Part) then
+			local Distance = (Part.CFrame.p - HumanoidRootPart.CFrame.p).Magnitude
+			Distance = math.floor(Distance + 0.5)
+
+			if (Distance <= RenderDistance) then
+				v.Parent = spit
+			else
+				v.Parent = LODspit
+			end
+		end
+	end
+end
+
+Scan()
+RunService:BindToRenderStep("RenderSys", 1, Update)
+
+-- by xxl_Command free to be used by anyone open source stuff over here 
+
+
