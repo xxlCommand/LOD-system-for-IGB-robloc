@@ -2,78 +2,181 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
-
-local LODspit = Workspace:WaitForChild("LOD Ado In")
 local LocalPlayer = Players.LocalPlayer
+local LODspit = Workspace:WaitForChild("LOD Ado In")
+local Ado = Workspace:WaitForChild("Will be eaten by Ado")
 local spit = ReplicatedStorage:WaitForChild("LOD Ado")
 local EAT = ReplicatedStorage:WaitForChild("Is eaten by Ado")
-
 local Character = script.Parent
 local HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
-
 local RenderDistance = 200
-local Ado = Workspace:WaitForChild("Will be eaten by Ado")
+local LoadDistance = 195
+local UnloadDistance = 205
+local LoadDistanceSquared = LoadDistance * LoadDistance
+local UnloadDistanceSquared = UnloadDistance * UnloadDistance
+local UpdateInterval = 0.10
+local ChangesPerFrame = 8
+local AdoObjects = {}
+local SpitObjects = {}
+local AdoLookup = {}
+local SpitLookup = {}
+local Queue = {}
+local Queued = {}
 
-local Parts = {}
-local SpitParts = {}
+local function GetPart(Object)
 
-function Scan()
-	for _, Object in next, Ado:GetChildren() do
-		table.insert(Parts, Object)
-		Object.Parent = EAT
-	end
-
-	for _, Object in next, spit:GetChildren() do
-		table.insert(SpitParts, Object)
-	end
-end
-
-function GetPart(Object)
-	if (Object:IsA("BasePart")) then
+	if Object:IsA("BasePart") then
 		return Object
-	else
-		for _, Obj in next, Object:GetChildren() do
-			return GetPart(Obj)
+	end
+	for _, Descendant in ipairs(Object:GetDescendants()) do
+		if Descendant:IsA("BasePart") then
+			return Descendant
 		end
 	end
 	return nil
 end
 
-function Update()
-	for _, v in next, Parts do
-		local Part = GetPart(v)
+local function AddAdoObject(Object)
 
-		if (Part) then
-			local Distance = (Part.CFrame.p - HumanoidRootPart.CFrame.p).Magnitude
-			Distance = math.floor(Distance + 0.5)
+	if AdoLookup[Object] then
+		return
+	end
+	AdoLookup[Object] = true
+	AdoObjects[#AdoObjects + 1] = Object
+end
 
-			if (Distance <= RenderDistance) then
-				v.Parent = Ado
-			else
-				v.Parent = EAT
+
+local function AddSpitObject(Object)
+	if SpitLookup[Object] then
+		return
+	end
+	SpitLookup[Object] = true
+	SpitObjects[#SpitObjects + 1] = Object
+
+end
+
+local function QueueParent(Object, NewParent)
+	if not Object then
+		return
+	end
+	if Object.Parent == NewParent then
+		return
+	end
+	if Queued[Object] then
+		Queued[Object] = NewParent
+		return
+	end
+	Queued[Object] = NewParent
+	Queue[#Queue + 1] = Object
+
+end
+
+local function ProcessQueue()
+	local Count = 0
+	while Count < ChangesPerFrame and #Queue > 0 do
+		local Object = Queue[#Queue]
+		Queue[#Queue] = nil
+		local NewParent = Queued[Object]
+		Queued[Object] = nil
+		if Object and Object.Parent and NewParent then
+
+			if Object.Parent ~= NewParent then
+				Object.Parent = NewParent
 			end
 		end
+		Count += 1
+	end
+end
+
+local function Scan()
+	for _, Object in ipairs(Ado:GetChildren()) do
+		AddAdoObject(Object)
 	end
 
-	for _, v in next, SpitParts do
-		local Part = GetPart(v)
+	for _, Object in ipairs(spit:GetChildren()) do
+		AddSpitObject(Object)
+	end
+end
 
-		if (Part) then
-			local Distance = (Part.CFrame.p - HumanoidRootPart.CFrame.p).Magnitude
-			Distance = math.floor(Distance + 0.5)
+Scan()
 
-			if (Distance <= RenderDistance) then
-				v.Parent = spit
-			else
-				v.Parent = LODspit
+Ado.ChildAdded:Connect(function(Object)
+	AddAdoObject(Object)
+
+end)
+spit.ChildAdded:Connect(function(Object)
+
+	AddSpitObject(Object)
+end)
+local function UpdateAdo()
+	if not HumanoidRootPart or not HumanoidRootPart.Parent then
+		return
+	end
+	local PlayerPosition = HumanoidRootPart.Position
+	for i = 1, #AdoObjects do
+		local Object = AdoObjects[i]
+		if Object then
+			local Part = GetPart(Object)
+			if Part then
+				local Difference = Part.Position - PlayerPosition
+				local DistanceSquared =
+					Difference.X * Difference.X +
+					Difference.Y * Difference.Y +
+					Difference.Z * Difference.Z		
+				if Object.Parent == Ado then
+					if DistanceSquared > UnloadDistanceSquared then
+						QueueParent(Object, EAT)
+					end		
+				elseif Object.Parent == EAT then
+					if DistanceSquared < LoadDistanceSquared then
+						QueueParent(Object, Ado)
+					end
+				end
 			end
 		end
 	end
 end
 
-Scan()
-RunService:BindToRenderStep("RenderSys", 1, Update)
+local function UpdateSpit()
+	if not HumanoidRootPart or not HumanoidRootPart.Parent then
+		return
+	end
+	local PlayerPosition = HumanoidRootPart.Position
+	for i = 1, #SpitObjects do
+		local Object = SpitObjects[i]
+		if Object then
+			local Part = GetPart(Object)
+			if Part then
+				local Difference = Part.Position - PlayerPosition
+				local DistanceSquared =
+					Difference.X * Difference.X +
+					Difference.Y * Difference.Y +
+					Difference.Z * Difference.Z
+				if Object.Parent == spit then
+					if DistanceSquared > UnloadDistanceSquared then
+						QueueParent(Object, LODspit)
+					end
+				elseif Object.Parent == LODspit then
 
--- by xxl_Command free to be used by anyone open source stuff over here 
+					if DistanceSquared < LoadDistanceSquared then
+						QueueParent(Object, spit)
+					end
+				end
+			end
+		end
+	end
+end
 
+task.spawn(function()
+	while true do
+		UpdateAdo()
+		UpdateSpit()
+		task.wait(UpdateInterval)
+	end
+end)
 
+RunService.Heartbeat:Connect(function()
+	ProcessQueue()
+end)
+
+-- script by xxl_Command feel free to use as this is open source 
